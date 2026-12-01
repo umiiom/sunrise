@@ -186,6 +186,7 @@ h1,h2,h3,p{margin:0}
 <div id="app"></div>
 <div id="flash" class="flash hide" role="status" aria-live="polite"></div>
 
+<script src="config.js" onerror="void 0"></script>
 <script>
 /* =========================================================================
    2026년을 보낸 나만의 일출 명소 · 링티제로 — 작동하는 프로토타입
@@ -361,7 +362,7 @@ function write(){
       </div>
       <div><label class="label" for="author">이름</label><input id="author" class="text-input" maxlength="12" placeholder="비워두면 랜덤으로 닉네임을 지어 드려요" value="${esc(S.author)}"></div>
       <button id="makeBtn" class="cta" style="margin-top:8px" data-action="make" ${ok?'':'disabled'}>일출 명소 찾기 <span aria-hidden="true">→</span></button>
-      <p style="margin-top:-12px;text-align:center;font-size:12px;font-weight:700;color:${S.ai?'var(--forest)':'var(--muted)'}">${S.ai?'● AI 연결됨 · Claude가 명소를 지어요':'○ AI 미연결 · 데모 모드로 만들어져요 (claude.ai 아티팩트에서 열면 연결돼요)'}</p>
+      <p style="margin-top:-12px;text-align:center;font-size:12px;font-weight:700;color:${(S.ai||hasGemini())?'var(--forest)':'var(--muted)'}">${S.ai?'● AI 연결됨 · Claude가 명소를 지어요':hasGemini()?'● AI 연결됨 · Gemini가 명소를 지어요':'○ AI 미연결 · 데모 모드로 만들어져요'}</p>
     </div>
   </section>`;
 }
@@ -542,6 +543,7 @@ async function startMaking(){
     let data, demo=false;
     const sample = await getSample();
     if (sample){ data = await generateWithAI(sample, myCtl.signal); }
+    else if (hasGemini()){ data = await generateWithGemini(myCtl.signal); }
     else { demo=true; S.making.demo=true; render(); data = await generateDemo(myCtl.signal); }
     if (myCtl.signal.aborted) return;
     S.making.step=3; render(); await wait(700, myCtl.signal);
@@ -561,6 +563,7 @@ const wait = (ms, sig) => new Promise((res, rej)=>{ const t=setTimeout(res,ms); 
 function errCopy(e){
   const c = e && e.code;
   if (c==='not_granted'||c==='sampling_disabled') return 'AI 사용이 허용되지 않았어요. 허용한 뒤 다시 시도해 주세요.';
+  if (c==='bad_key') return 'AI 연결 키가 올바르지 않아요. 관리자에게 알려 주세요.';
   if (c==='rate_limited') return '지금 찾는 사람이 많아요. 잠시 후 다시 시도해 주세요.';
   if (c==='refused') return '이 이야기로는 명소를 찾기 어려워요. 내용을 조금 바꿔서 다시 시도해 주세요.';
   if (c==='invalid_json'||c==='bad_book') return '명소로 정리하지 못했어요. 한 번 더 시도해 주세요.';
@@ -613,6 +616,33 @@ async function generateWithAI(sample, signal){
       const want = text.includes('"summit"') ? 4 : text.includes('"trail"') ? 2 : 1;
       if (want>m.step){ m.step=Math.min(want,4); render(); } },
   });
+}
+/* ---------- Gemini (공개 사이트용) ----------
+   config.js 에 window.GEMINI_API_KEY = '키' 를 넣으면 공개 사이트에서도 AI로 명소를 지어요.
+   ※ 키는 페이지 소스에 그대로 보이므로, Google Cloud에서 '웹사이트 제한(umiiom.github.io)'을 꼭 걸어 두세요. */
+const GEMINI_MODELS = ['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest'];
+const hasGemini = () => typeof window.GEMINI_API_KEY==='string' && window.GEMINI_API_KEY.trim().length>20;
+async function generateWithGemini(signal){
+  const key = window.GEMINI_API_KEY.trim(); let last = null;
+  for (const model of GEMINI_MODELS){
+    let res;
+    try{
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method:'POST', signal, headers:{'Content-Type':'application/json','x-goog-api-key':key},
+        body: JSON.stringify({ contents:[{role:'user',parts:[{text:buildPrompt()}]}], generationConfig:{responseMimeType:'application/json', temperature:1} })
+      });
+    }catch(e){ if (e.name==='AbortError') throw e; last={code:'network'}; continue; }
+    if (S.making && S.making.step<2){ S.making.step=2; render(); }
+    if (res.status===404){ last={code:'network'}; continue; }                 // 이 모델이 없으면 다음 모델로
+    if (res.status===429){ last={code:'rate_limited'}; continue; }
+    if (res.status===400||res.status===401||res.status===403){ throw {code:'bad_key'}; }
+    if (!res.ok){ last={code:'network'}; continue; }
+    const j = await res.json();
+    const txt = (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+    if (!txt) { last={code:'refused'}; continue; }
+    try{ return JSON.parse(txt.replace(/^```(?:json)?|```$/g,'').trim()); }catch(e){ last={code:'invalid_json'}; continue; }
+  }
+  throw last || {code:'network'};
 }
 const KW = [['퇴사','그만둘까'],['이직','그만둘까'],['야근','퇴근각'],['힘들','버텼'],['짜증','버텼'],['돈','통장텅장'],['통장','통장텅장'],['다이어트','일단했'],['운동','갓생살았'],['시험','존버'],['공부','존버'],['여행','떠났'],['육아','버텼']];
 async function generateDemo(signal){
