@@ -594,7 +594,7 @@ function buildPrompt(){
   · 하지 말 것: 원고 속 단어 두세 개를 그냥 이어 붙이기(예: 이직야근${P.suffix} ✗), 실제 지명 말장난, 뜻 없는 합성어.
   · 머릿속으로 후보를 여러 개 떠올린 다음 가장 공감되는 하나만 골라. 반드시 ${sfxOf(P).map(x=>`'${x}'`).join(' 또는 ')}(으)로 끝나고 띄어쓰기 없이 3~7자.
 - 한 줄 소개(tagline): 이름을 받아서 올해를 한 문장으로 꼬집는 재치 있는 문장, 22자 이내. 예) 그래도했${P.suffix} → "야근도 이사도 결국 다 해낸 한 해"
-- 가는 길: 3~5개 구간. 원고에 담긴 일의 개수에 맞춰 정해. 원고 속 일을 시간 순서대로 하나씩 구간으로 삼아, 마지막엔 일출 명소에 도착해. 구간 이름은 지명처럼 (예: 이직 갈림길, 야근 골목, 이삿짐 언덕).
+- 가는 길: 3~5개 구간. 원고에 담긴 일의 개수에 맞춰 정해. 원고 속 일을 시간 순서대로 하나씩 구간으로 삼아. 일출 명소 도착은 화면에서 따로 보여 주니 구간에 넣지 마. 구간 이름은 지명처럼 (예: 이직 갈림길, 야근 골목, 이삿짐 언덕).
 - 구간 이야기: 25자 이내 한 줄. "~다"로 끝나는 문장 말고 명사형으로 툭 끊어서 써 (예: ~입장, ~통과, ~완주, ~극복, ~도착, ~버티기, ~성공). 예) "낯선 길로 용기 내 입장", "불 꺼진 사무실 매일 밤 통과", "짐 지고 여름 언덕 넘기", "제주 바람에 마음 환기 완료"
 - ${P.keeper}의 한마디: 새해 첫 해가 떠오르는 ${S.type.replace('·',' 또는 ')}에서 이 사람을 기다리던 ${P.keeper}가 건네는 말 2~3문장. 올해 지나온 구간(원고 속 일)을 짚어 주며 격려하거나 위로하고, 마지막엔 다가올 새해를 다정하게 열어 줘. 푸근한 어르신 말투의 존댓말("~하셨네요", "~해요"). 이름은 부르지 마.
 - 원고에 없는 사건, 인물, 사람 이름, 장소는 지어내지 마.
@@ -672,7 +672,8 @@ function assemble(data, demo){
   const tagline = String(data.tagline||'').trim().slice(0,30) || '올 한 해를 꾹꾹 밟아 온 길';
   const trail = Array.isArray(data.trail) ? data.trail.filter(l=>l && (l.text||l.name)).slice(0,6) : [];
   if (!trail.length) throw {code:'bad_book'};
-  const legs = trail.map((l,k)=>({name:String(l.name||`${k+1}구간`), text:String(l.text||'')}));
+  let legs = trail.map((l,k)=>({name:String(l.name||`${k+1}구간`), text:String(l.text||'')}));
+  if (legs.length>1) legs = legs.filter(l=>!/일출\s*명소|도착/.test(l.name));   // '일출 명소 도착' 구간은 화면이 따로 보여줘요
   const nextNo = String((S.shelf.reduce((m,b)=>Math.max(m,parseInt(b.no,10)||0),0))+1).padStart(4,'0');
   const id = Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const sunrise = '07:'+String(26+hash(id)%22);   // 1월 1일 해돋이 무렵(07:26~07:47) 중 하나
