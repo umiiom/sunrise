@@ -620,7 +620,7 @@ async function generateWithAI(sample, signal){
 /* ---------- Gemini (공개 사이트용) ----------
    config.js 에 window.GEMINI_API_KEY = '키' 를 넣으면 공개 사이트에서도 AI로 명소를 지어요.
    ※ 키는 페이지 소스에 그대로 보이므로, Google Cloud에서 '웹사이트 제한(umiiom.github.io)'을 꼭 걸어 두세요. */
-const GEMINI_MODELS = ['gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite','gemini-flash-lite-latest','gemini-flash-latest','gemini-2.5-flash'];
 const hasGemini = () => typeof window.GEMINI_API_KEY==='string' && window.GEMINI_API_KEY.trim().length>20;
 async function generateWithGemini(signal){
   const key = window.GEMINI_API_KEY.trim(); let last = null;
